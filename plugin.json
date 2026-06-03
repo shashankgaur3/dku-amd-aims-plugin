@@ -1,0 +1,18 @@
+{
+    "id": "amd-aims-llm",
+    "version": "1.0.0",
+    "meta": {
+        "label": "AMD AIMS",
+        "description": "Deploy AMD AI Model Services (AIMs) in Dataiku on AMD clusters",
+        "author": "Dataiku",
+        "icon": "dku-icon-amd-32",
+        "tags": [
+            "Generative AI",
+            "AMD",
+            "LLM Deployment"
+        ],
+        "url": "https://dataiku.com/product/plugins/amd-aims",
+        "licenseInfo": "Apache Software License",
+        "supportLevel": "SUPPORTED"
+    }
+}
