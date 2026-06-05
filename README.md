@@ -1,103 +1,146 @@
 # AMD AIMS Plugin for Dataiku
 
-Deploy AMD AI Model Services (AIMs) to AMD Clusters attached in Dataiku.
+Deploy and manage AMD AI Model Services (AIMS) on Kubernetes clusters directly from Dataiku.
 
 ## Features
 
-- Deploy AIMS Services (add, inspect, remove)
-- **Dynamic model discovery** - Automatically fetches available models with Ready status from the cluster
-- Pod autoscaling configuration
-- Multiple exposition modes (NodePort, Nginx Ingress)
-- Custom image tag support (alternative to cluster model selection)
-- Environment variables and node selector configuration
+- **Deploy AIMS Services** - Create new AI model service deployments on your cluster
+- **Inspect AIMS Services** - View running services with status, endpoints, and model information
+- **Remove AIMS Services** - Delete services from the cluster
 
 ## Prerequisites
 
-- AIMS Operator must be pre-installed on the AMD Cluster
-- GPU Operator must be configured on the cluster
-- Access to AMD repository for AIMS images
+- **Dataiku Cluster Connection** - Cluster must be configured in Dataiku with valid kubeconfig
+- **AIM Engine** - installed on your cluster
+- **AMD GPUs** - available in the cluster
 
-## Model Discovery
+## How It Works
 
-When deploying AIMS Services, the plugin automatically discovers available images from the cluster by:
+### Model Discovery
 
-1. Connecting to the selected cluster using its kubeconfig
-2. Running `kubectl get aimclustermodels -o json` to fetch all AIM Cluster Models
-3. Filtering to show only models with **Ready** status
-4. Displaying the image URIs for selection (e.g., `amdenterpriseai/aim-qwen-qwen3-32b:0.8.5`)
+When deploying AIMS Services, the plugin automatically discovers available models from the cluster:
 
-The plugin internally stores both:
-- **Image URI** - for display and container image reference
-- **Model Name** - used when generating the AIMService YAML for deployment
+1. Connects to the selected cluster using its kubeconfig
+2. Executes `kubectl get aimclustermodels -o json` to fetch all AIMClusterModel resources
+3. Filters to show only models with **Ready** status (Differnt images of models are available for differnt AMD GPUs)
+4. Extracts model information from the cluster model definitions:
+   - Image URI (e.g., `amdenterpriseai/aim-qwen-qwen3-32b:0.10.0`)
+   - Model title (e.g., `Qwen3 32B`)
 
-## Service Deployment
+Alternatively, users can provide a **custom image path** if they want to use an image not listed in the cluster.
 
-When deploying an AIMS Service, the plugin generates an `AIMService` YAML manifest with:
+### Service Deployment
+
+When deploying an AIMS Service, the plugin:
+
+1. Generates an `AIMService` YAML manifest with routing configuration:
 ```yaml
 apiVersion: aim.eai.amd.com/v1alpha1
 kind: AIMService
 metadata:
   name: <service_name>
-  namespace: <selected_namespace>
+  namespace: <namespace>
 spec:
   model:
-    image: <selected_image_uri>
+    image: <image_uri>
+  routing:
+    enabled: true
+    gatewayRef:
+      name: https
+      namespace: <gateway_namespace>
 ```
 
-This YAML is generated and displayed for user review before deployment.
+2. Writes the YAML to a temporary file
+3. Applies it to the cluster using `kubectl apply -f <yaml_file>`
+4. Returns deployment status with success/failure message
+
+### Service Inspection
+
+When inspecting services, the plugin:
+
+1. Executes `kubectl get aimservice -n <namespace> -o json` to list all services
+2. For each running service, fetches the endpoint URL by:
+   - Getting the gateway IP from the `https` gateway in `kgateway-system` namespace
+   - Getting the HTTPRoute path configured for the service
+   - Constructing the endpoint: `https://aim.<gateway_ip>.nip.io<route_path>/v1`
+3. Returns an HTML table with service details:
+   - Service name
+   - Namespace
+   - Model image
+   - Status (color-coded)
+   - Endpoint URL (clickable for running services)
+
+### Service Removal
+
+When removing a service, the plugin:
+
+1. Executes `kubectl delete aimservice <service_name> -n <namespace>`
+2. Returns success/failure status with kubectl output
 
 ## Directory Structure
 
 ```
 dku-amd-aims-plugin/
-├── plugin.json                              # Plugin metadata
+├── plugin.json                              # Plugin metadata and icon configuration
 ├── python-lib/
 │   └── dku_amd_aims/
 │       ├── __init__.py
 │       └── aims_macro/
 │           ├── __init__.py
-│           ├── exceptions.py                # Custom exception classes
-│           ├── utils.py                     # Utility functions
-│           └── aims_services.py             # AIMS Services management
+│           ├── exceptions.py                # Custom exception classes (ActionNotDefinedError)
+│           ├── utils.py                     # Utility functions (run, configure_kubeconfig, etc.)
+│           └── aims_services.py             # YAML generation and endpoint helpers
 ├── python-runnables/
 │   └── aims-deployer/
-│       ├── runnable.json                    # Macro definition
-│       ├── runnable.py                      # Main runnable implementation
-│       └── aims_deploy_model_choices.py     # Parameter setup
-├── parameter-sets/
-│   ├── self-hosted-credentials.json         # Registry credentials
-│   └── aims-env-vars.json                   # Environment variables
-├── code-env/
-│   └── python/
-│       └── desc.json                        # Python dependencies
-└── tests/                                   # Test suite
+│       ├── runnable.json                    # Macro UI definition and parameters
+│       └── runnable.py                      # Main runnable implementation (add/inspect/remove)
+├── resource/
+│   └── aims_deploy_model_choices.py         # Dynamic parameter choices for model selection
+└── code-env/
+    └── python/
+        ├── desc.json                        # Python environment configuration
+        └── spec/
+            └── requirements.txt             # Python dependencies (pyyaml)
 ```
 
-## Implementation Plan
+## Technical Implementation
 
-### Phase 1: Core Infrastructure (Complete)
-- ✅ Plugin metadata and configuration
-- ✅ Base directory structure
-- ✅ Exception handling
-- ✅ Utility functions
-- ✅ Parameter definitions (services only)
+### Architecture
 
-### Phase 2: AIMS Services (In Progress)
-- [ ] Add AIMS Services deployment
-- [ ] Service inspection
-- [ ] Service removal
-- [ ] Image source handling
+The plugin follows a modular architecture with clear separation of concerns:
 
-### Phase 3: Testing & Documentation
-- [ ] Unit tests
-- [ ] Integration tests
-- [ ] User documentation
+- **utils.py** - Core utilities including:
+  - `run()` - Centralized subprocess command execution with standardized error handling
+  - `configure_kubeconfig()` - Sets KUBECONFIG environment variable for cluster access
+  - `get_gateway_namespace()` - Discovers the gateway namespace in the cluster
+  - `write_aims_yaml_tmpfile()` - Creates temporary YAML files for deployment
 
-## Requirements
+- **aims_services.py** - Service management functions:
+  - `generate_service_yaml()` - Generates AIMService YAML with routing configuration
+  - `get_service_endpoint()` - Constructs service endpoint URLs from gateway and route info
 
-- Python 3.8+
-- Kubernetes 1.20+
-- Helm 3.0+
-- AIMS Operator pre-installed on cluster
-- GPU Operator configured on cluster
-- Access to AMD repository for AIMS images
+- **runnable.py** - Main orchestration with three action handlers:
+  - `_add_aims_services()` - Deploy new services
+  - `_inspect_aims_services()` - List and inspect running services
+  - `_remove_aims_services()` - Delete services from cluster
+
+- **aims_deploy_model_choices.py** - Dynamic parameter loading:
+  - Fetches available models from cluster
+  - Filters by Ready status
+  - Returns formatted choices for UI dropdown
+
+## Usage
+
+1. **Configure Cluster** - Add your Kubernetes cluster in Dataiku with valid kubeconfig
+2. **Select Action** - Choose Deploy, Inspect, or Remove from the macro dropdown
+3. **Deploy Service**:
+   - Select cluster and namespace
+   - Choose image source (available models or custom path)
+   - Provide service name
+   - Click Deploy
+4. **Inspect Services**:
+   - Select cluster and namespace
+   - View running services with endpoints
+5. **Remove Service**:
+   - Select cluster and namespace
+   - Enter service name to delete
