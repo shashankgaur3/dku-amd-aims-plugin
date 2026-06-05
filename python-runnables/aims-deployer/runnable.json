@@ -2,7 +2,7 @@
     "meta": {
         "label": "AMD AIMS",
         "description": "Add, inspect and remove AMD AI Model Services to the cluster.",
-        "icon": "dku-icon-amd-24"
+        "icon": "icon-external-link-sign"
     },
 
     "paramsPythonSetup": "aims_deploy_model_choices.py",
