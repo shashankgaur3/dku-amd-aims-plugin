@@ -1,134 +1,74 @@
 """Utility functions for AIMS macro operations"""
 
+import dataiku
 import logging
 import subprocess
-import os
-import tempfile
 import json
+import os
+import time
 
 LOGGER = logging.getLogger(__name__)
 
+# Constants for YAML file management
+AIMS_YAML_FILENAME = "aims_service.yaml"
+AIMS_YAML_DIR = "/tmp/aims-{unix_timestamp}"
 
-def configure_kubeconfig(cluster_config):
+
+def run(cmd, err_msg="", exception=Exception):
     """
-    Configure kubeconfig from cluster configuration.
+    Execute a subprocess command with standardized error handling.
 
-    :param cluster_config: Cluster configuration dict
-    :return: Path to kubeconfig file
+    :param cmd: Command to execute as list of strings
+    :param err_msg: Error message template (can include {stderr} placeholder)
+    :param exception: Exception class to raise on failure
+    :return: CompletedProcess object
     """
-    if not cluster_config:
-        raise ValueError("Cluster config is required")
-
-    kubeconfig_path = tempfile.NamedTemporaryFile(mode='w', suffix='.yaml', delete=False)
-
-    # Write kubeconfig content
-    kubeconfig_content = cluster_config.get('kubeconfig', '')
-    kubeconfig_path.write(kubeconfig_content)
-    kubeconfig_path.close()
-
-    LOGGER.info(f"Kubeconfig configured at: {kubeconfig_path.name}")
-    return kubeconfig_path.name
-
-
-def get_helm_cmd(kubeconfig_path=None):
-    """
-    Build helm command with kubeconfig.
-
-    :param kubeconfig_path: Path to kubeconfig file
-    :return: Helm command prefix
-    """
-    cmd = ['helm']
-    if kubeconfig_path:
-        cmd.extend(['--kubeconfig', kubeconfig_path])
-    return cmd
-
-
-def execute_kubectl_command(cmd, kubeconfig_path=None):
-    """
-    Execute kubectl command and return output.
-
-    :param cmd: Command to execute
-    :param kubeconfig_path: Path to kubeconfig file
-    :return: Command output
-    """
-    full_cmd = ['kubectl']
-    if kubeconfig_path:
-        full_cmd.extend(['--kubeconfig', kubeconfig_path])
-    full_cmd.extend(cmd)
-
+    LOGGER.debug(f"Running command: {' '.join(cmd)}")
     try:
-        result = subprocess.run(full_cmd, capture_output=True, text=True, check=True)
-        LOGGER.info(f"kubectl command executed successfully: {' '.join(cmd)}")
-        return result.stdout
-    except subprocess.CalledProcessError as e:
-        LOGGER.error(f"kubectl command failed: {e.stderr}")
-        raise
+        r = subprocess.run(cmd, capture_output=True)
+        r.check_returncode()
+    except subprocess.CalledProcessError as err:
+        LOGGER.error(f"Command failed. Stderr: {r.stderr.decode('utf-8')}")
+        raise exception(err_msg.format(stderr=r.stderr.decode('utf-8'))) from err
+
+    return r
 
 
-def execute_helm_command(cmd, kubeconfig_path=None):
+def configure_kubeconfig(cluster_name):
     """
-    Execute helm command and return output.
+    Sets environment variable for kubeconfig of a cluster.
 
-    :param cmd: Command to execute
-    :param kubeconfig_path: Path to kubeconfig file
-    :return: Command output
+    :param cluster_name: Cluster name/ID from DSS
     """
-    full_cmd = get_helm_cmd(kubeconfig_path)
-    full_cmd.extend(cmd)
+    client = dataiku.api_client()
+    cluster = client.get_cluster(cluster_name)
+    cluster_settings = cluster.get_settings().settings
 
-    try:
-        result = subprocess.run(full_cmd, capture_output=True, text=True, check=True)
-        LOGGER.info(f"helm command executed successfully: {' '.join(cmd)}")
-        return result.stdout
-    except subprocess.CalledProcessError as e:
-        LOGGER.error(f"helm command failed: {e.stderr}")
-        raise
-
-
-def namespace_exists(namespace, kubeconfig_path=None):
-    """
-    Check if Kubernetes namespace exists.
-
-    :param namespace: Namespace name
-    :param kubeconfig_path: Path to kubeconfig file
-    :return: True if namespace exists
-    """
-    try:
-        execute_kubectl_command(['get', 'namespace', namespace], kubeconfig_path)
-        return True
-    except subprocess.CalledProcessError:
-        return False
-
-
-def create_namespace(namespace, kubeconfig_path=None):
-    """
-    Create Kubernetes namespace.
-
-    :param namespace: Namespace name
-    :param kubeconfig_path: Path to kubeconfig file
-    """
-    if not namespace_exists(namespace, kubeconfig_path):
-        execute_kubectl_command(['create', 'namespace', namespace], kubeconfig_path)
-        LOGGER.info(f"Namespace {namespace} created")
+    # Don't set if cluster is unmanaged (uses default kubeconfig location)
+    if not cluster_settings["type"] == "manual":
+        LOGGER.info(f"Configuring KUBECONFIG for managed cluster '{cluster_name}'.")
+        kubeconfig_path = cluster_settings["data"]["kube_config_path"]
+        os.environ["KUBECONFIG"] = kubeconfig_path
     else:
-        LOGGER.info(f"Namespace {namespace} already exists")
+        LOGGER.info(f"Cluster '{cluster_name}' is unmanaged, using default kubeconfig.")
 
 
-def get_gateway_namespace(kubeconfig_path=None):
+def get_gateway_namespace():
     """
     Fetch the namespace of the 'https' gateway from the cluster.
-    Runs: kubectl get gateway -A | grep https
+    Uses KUBECONFIG environment variable set by configure_kubeconfig().
 
-    :param kubeconfig_path: Path to kubeconfig file
     :return: Gateway namespace or None if not found
     """
     try:
-        output = execute_kubectl_command(
-            ['get', 'gateway', '-A', '-o', 'json'],
-            kubeconfig_path
-        )
+        # Build kubectl command (uses KUBECONFIG env var)
+        cmd = ['kubectl', 'get', 'gateway', '-A', '-o', 'json']
 
-        gateways = json.loads(output)
+        # Execute command
+        result = run(cmd, err_msg="Failed to get gateway: {stderr}")
+        gateways = json.loads(result.stdout.decode('utf-8'))
+
+        # Find https gateway
         if 'items' in gateways:
             for item in gateways['items']:
                 metadata = item.get('metadata', {})
@@ -142,9 +82,6 @@ def get_gateway_namespace(kubeconfig_path=None):
         LOGGER.warning("No 'https' gateway found in cluster")
         return None
 
-    except subprocess.CalledProcessError as e:
-        LOGGER.error(f"Error fetching gateway: {str(e)}")
-        return None
     except json.JSONDecodeError as e:
         LOGGER.error(f"Failed to parse gateway output: {str(e)}")
         return None
@@ -153,37 +90,20 @@ def get_gateway_namespace(kubeconfig_path=None):
         return None
 
 
-def get_available_models(kubeconfig_path=None):
+def write_aims_yaml_tmpfile(aims_service_yaml):
     """
-    Fetch available AIMS cluster models from the cluster with Ready status.
+    Write AIMS service YAML to a temporary file.
 
-    :param kubeconfig_path: Path to kubeconfig file
-    :return: List of dicts with model info {'value': model_name, 'label': model_name}
+    :param aims_service_yaml: YAML content as string
+    :return: Path to the temporary YAML file
     """
-    try:
-        output = execute_kubectl_command(
-            ['get', 'aimclustermodels', '-o', 'json'],
-            kubeconfig_path
-        )
-        models_json = json.loads(output)
+    aims_yaml_dir = AIMS_YAML_DIR.format(unix_timestamp=int(time.time()))
+    LOGGER.debug(f"Creating temporary directory for AIMS YAML: {aims_yaml_dir}")
+    os.mkdir(aims_yaml_dir)
 
-        models = []
-        if 'items' in models_json:
-            for item in models_json['items']:
-                status = item.get('status', {}).get('status', '')
-                metadata = item.get('metadata', {})
-                model_name = metadata.get('labels', {}).get('model', '')
+    aims_yaml_path = aims_yaml_dir + "/" + AIMS_YAML_FILENAME
+    with open(aims_yaml_path, 'w+') as f:
+        f.write(aims_service_yaml)
 
-                if status == 'Ready' and model_name:
-                    model_entry = {
-                        'value': model_name,
-                        'label': f"{model_name} (Ready)"
-                    }
-                    if model_entry not in models:
-                        models.append(model_entry)
-
-        LOGGER.info(f"Found {len(models)} ready models")
-        return models
-    except Exception as e:
-        LOGGER.error(f"Error fetching available models: {str(e)}")
-        return []
+    LOGGER.debug(f"Wrote AIMS YAML to {aims_yaml_path}")
+    return aims_yaml_path

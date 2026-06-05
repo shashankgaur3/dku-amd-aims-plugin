@@ -5,7 +5,7 @@
         "icon": "dku-icon-amd-24"
     },
 
-    "paramsPythonSetup": "/resource/aims_deploy_model_choices.py",
+    "paramsPythonSetup": "aims_deploy_model_choices.py",
     "impersonate": false,
     "permissions": [],
     "resultType": "HTML",
@@ -36,14 +36,20 @@
 
         {
             "type": "SEPARATOR",
-            "label": "AIMS Services",
-            "visibilityCondition": "model.macro_action == 'aims_services_add' || model.macro_action == 'aims_services_list' || model.macro_action == 'aims_services_rm'"
+            "label": "AIMS Service Configuration",
+            "visibilityCondition": "model.macro_action == 'aims_services_add'"
         },
         {
-            "type": "PRESET",
-            "name": "aims_services_authentication",
-            "label": "AIMS Credentials",
-            "parameterSetId": "self-hosted-credentials",
+            "name": "image_source",
+            "label": "Image Source",
+            "type": "SELECT",
+            "selectChoices": [
+                { "value": "available_models", "label": "Select from available models"},
+                { "value": "custom_image", "label": "Provide custom image path"}
+            ],
+            "mandatory": true,
+            "defaultValue": "available_models",
+            "description": "Choose whether to select from cluster models or provide a custom image",
             "visibilityCondition": "model.macro_action == 'aims_services_add'"
         },
         {
@@ -54,27 +60,22 @@
             "mandatory": true,
             "getChoicesFromPython": true,
             "triggerParameters": ["cluster_id"],
-            "visibilityCondition": "model.macro_action == 'aims_services_add'"
+            "visibilityCondition": "model.macro_action == 'aims_services_add' && model.image_source == 'available_models'"
+        },
+        {
+            "name": "aims_image_custom_tag",
+            "label": "Custom Image Path",
+            "type": "STRING",
+            "description": "e.g. amdenterpriseai/aim-qwen-qwen3-32b:0.8.5",
+            "mandatory": true,
+            "visibilityCondition": "model.macro_action == 'aims_services_add' && model.image_source == 'custom_image'"
         },
         {
             "name": "aims_service_name",
             "label": "Service Name",
             "type": "STRING",
-            "description": "Name for the AIMS service deployment (will be used as the service pod name)",
+            "description": "Name for the AIMS service deployment",
             "mandatory": true,
-            "visibilityCondition": "model.macro_action == 'aims_services_add'"
-        },
-        {
-            "name": "aims_image_custom_tag",
-            "label": "Or provide custom image tag",
-            "type": "STRING",
-            "description": "(optional) e.g. amdenterpriseai/aim-qwen-qwen3-32b:0.8.5",
-            "mandatory": false,
-            "visibilityCondition": "model.macro_action == 'aims_services_add'"
-        },
-        {
-            "type": "SEPARATOR",
-            "label": "Pod Settings",
             "visibilityCondition": "model.macro_action == 'aims_services_add'"
         },
         {
@@ -85,144 +86,11 @@
             "defaultValue": "aims-services",
             "visibilityCondition": "model.macro_action == 'aims_services_add' || model.macro_action == 'aims_services_list' || model.macro_action == 'aims_services_rm'"
         },
-        {
-            "name": "replicas",
-            "label": "Replicas",
-            "type": "INT",
-            "minI": 1,
-            "maxI": 8,
-            "defaultValue": 1,
-            "mandatory": true,
-            "visibilityCondition": "model.macro_action == 'aims_services_add'"
-        },
-        {
-            "name": "use_autoscaler",
-            "label": "Enable pod autoscaling?",
-            "type": "BOOLEAN",
-            "visibilityCondition": "model.macro_action == 'aims_services_add'"
-        },
-        {
-            "name": "min_replicas",
-            "label": "Min replicas",
-            "type": "INT",
-            "minI": 1,
-            "maxI": 8,
-            "defaultValue": 1,
-            "mandatory": false,
-            "visibilityCondition": "model.macro_action == 'aims_services_add' && model.use_autoscaler"
-        },
-        {
-            "name": "max_replicas",
-            "label": "Max replicas",
-            "type": "INT",
-            "minI": 1,
-            "maxI": 8,
-            "defaultValue": 3,
-            "mandatory": false,
-            "visibilityCondition": "model.macro_action == 'aims_services_add' && model.use_autoscaler"
-        },
-        {
-            "name": "gpu_cache_usage_perc",
-            "label": "GPU cache usage",
-            "type": "INT",
-            "description": "%",
-            "minI": 1,
-            "maxI": 100,
-            "defaultValue": 50,
-            "mandatory": true,
-            "visibilityCondition": "model.macro_action == 'aims_services_add' && model.use_autoscaler"
-        },
-        {
-            "name": "num_gpu_devices",
-            "label": "Number of GPU devices",
-            "description": "Number of GPU devices to use per replica",
-            "type": "INT",
-            "minI": 1,
-            "maxI": 8,
-            "defaultValue": 1,
-            "mandatory": false,
-            "visibilityCondition": "model.macro_action == 'aims_services_add'"
-        },
-        {
-            "name": "storage_class",
-            "label": "Storage Class",
-            "type": "STRING",
-            "mandatory": true,
-            "visibilityCondition": "model.macro_action == 'aims_services_add'"
-        },
-        {
-            "name": "volume_size",
-            "label": "Volume size",
-            "type": "INT",
-            "minI": 50,
-            "maxI": 1000,
-            "defaultValue": 50,
-            "description": "GB",
-            "mandatory": true,
-            "visibilityCondition": "model.macro_action == 'aims_services_add'"
-        },
-        {
-            "name": "volume_access_mode",
-            "label": "Volume Access Mode",
-            "type": "SELECT",
-            "selectChoices": [
-                { "value": "ReadWriteMany", "label": "ReadWriteMany"},
-                { "value": "ReadWriteOnce", "label": "ReadWriteOnce"}
-            ],
-            "mandatory": true,
-            "defaultValue": "ReadWriteMany",
-            "description": "Persistent volume access mode",
-            "visibilityCondition": "model.macro_action == 'aims_services_add'"
-        },
-        {
-            "type": "PRESET",
-            "name": "aims_environment",
-            "label": "AIMS env vars",
-            "description": "(optional)",
-            "parameterSetId": "aims-env-vars",
-            "visibilityCondition": "model.macro_action == 'aims_services_add'",
-            "mandatory": false
-        },
-        {
-            "name": "node_selector",
-            "label": "Node selector",
-            "description": "(optional) provide a node label 'key=value' pair",
-            "type": "STRING",
-            "mandatory": false,
-            "visibilityCondition": "model.macro_action == 'aims_services_add'"
-        },
+
         {
             "type": "SEPARATOR",
-            "label": "Exposition",
-            "visibilityCondition": "model.macro_action == 'aims_services_add'"
-        },
-        {
-            "name": "exposition_mode",
-            "label": "Exposition mode",
-            "type": "SELECT",
-            "selectChoices" : [
-                { "value": "nodeport", "label": "NodePort (Service)"},
-                { "value": "nginx_ingress", "label": "Nginx (Ingress)"}
-            ],
-            "mandatory": true,
-            "defaultValue": "nodeport",
-            "visibilityCondition": "model.macro_action == 'aims_services_add'"
-        },
-        {
-            "name": "ingress_host",
-            "label": "Ingress host",
-            "description": "model will be exposed as  http://<model name>.<ingress host>/<ingress path>.",
-            "type": "STRING",
-            "mandatory": false,
-            "visibilityCondition": "model.macro_action == 'aims_services_add' && model.exposition_mode == 'nginx_ingress'"
-        },
-        {
-            "name": "ingress_path",
-            "label": "Ingress path",
-            "description": "e.g. use 'v1/chat/completions' for chat completion models.",
-            "type": "STRING",
-            "mandatory": false,
-            "visibilityCondition": "model.macro_action == 'aims_services_add' && model.exposition_mode == 'nginx_ingress'"
+            "label": "Remove Service",
+            "visibilityCondition": "model.macro_action == 'aims_services_rm'"
         },
         {
             "name": "aims_service_name",
