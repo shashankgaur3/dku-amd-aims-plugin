@@ -107,3 +107,49 @@ def write_aims_yaml_tmpfile(aims_service_yaml):
 
     LOGGER.debug(f"Wrote AIMS YAML to {aims_yaml_path}")
     return aims_yaml_path
+
+
+def create_or_update_hf_secret(namespace, secret_name, hf_token):
+    """
+    Create or update a Kubernetes secret for HuggingFace authentication.
+
+    :param namespace: Kubernetes namespace where secret should be created
+    :param secret_name: Name of the secret
+    :param hf_token: HuggingFace authentication token
+    :return: True if successful, raises exception otherwise
+    """
+    LOGGER.info(f"Creating/updating HuggingFace secret '{secret_name}' in namespace '{namespace}'")
+
+    # Check if secret already exists
+    check_cmd = ["kubectl", "get", "secret", secret_name, "-n", namespace]
+    try:
+        run(check_cmd, err_msg="Secret does not exist: {stderr}")
+        secret_exists = True
+        LOGGER.debug(f"Secret '{secret_name}' already exists, will update it")
+    except Exception:
+        secret_exists = False
+        LOGGER.debug(f"Secret '{secret_name}' does not exist, will create it")
+
+    # Delete existing secret if it exists (easier than patching)
+    if secret_exists:
+        delete_cmd = ["kubectl", "delete", "secret", secret_name, "-n", namespace]
+        try:
+            run(delete_cmd, err_msg="Failed to delete existing secret: {stderr}")
+            LOGGER.debug(f"Deleted existing secret '{secret_name}'")
+        except Exception as e:
+            LOGGER.warning(f"Could not delete existing secret: {str(e)}")
+
+    # Create new secret with the token
+    create_cmd = [
+        "kubectl", "create", "secret", "generic", secret_name,
+        f"--from-literal=token={hf_token}",
+        "-n", namespace
+    ]
+
+    try:
+        run(create_cmd, err_msg="Failed to create HuggingFace secret: {stderr}")
+        LOGGER.info(f"Successfully created HuggingFace secret '{secret_name}' in namespace '{namespace}'")
+        return True
+    except Exception as e:
+        LOGGER.error(f"Failed to create HuggingFace secret: {str(e)}")
+        raise

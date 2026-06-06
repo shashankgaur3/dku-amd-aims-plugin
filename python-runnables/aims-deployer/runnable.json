@@ -86,6 +86,22 @@
             "defaultValue": "aims-services",
             "visibilityCondition": "model.macro_action == 'aims_services_add' || model.macro_action == 'aims_services_list' || model.macro_action == 'aims_services_rm'"
         },
+        {
+            "name": "use_hf_auth",
+            "label": "Require HuggingFace Authentication",
+            "type": "BOOLEAN",
+            "description": "Enable this if the model is gated and requires HuggingFace authentication",
+            "defaultValue": false,
+            "visibilityCondition": "model.macro_action == 'aims_services_add'"
+        },
+        {
+            "name": "hf_credentials",
+            "label": "HuggingFace Credentials",
+            "type": "PRESET",
+            "parameterSetId": "huggingface-credentials",
+            "mandatory": true,
+            "visibilityCondition": "model.macro_action == 'aims_services_add' && model.use_hf_auth"
+        },
 
         {
             "type": "SEPARATOR",

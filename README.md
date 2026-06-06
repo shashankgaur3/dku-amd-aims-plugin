@@ -7,6 +7,11 @@ Deploy and manage AMD AI Model Services (AIMS) on Kubernetes clusters directly f
 - **Deploy AIMS Services** - Create new AI model service deployments on your cluster
 - **Inspect AIMS Services** - View running services with status, endpoints, and model information
 - **Remove AIMS Services** - Delete services from the cluster
+- **Dynamic Model Discovery** - Automatically fetches available models with Ready status from the cluster
+- **Flexible Image Selection** - Choose between cluster-available models or provide custom image paths
+- **HuggingFace Authentication** - Support for gated models requiring HuggingFace tokens
+- **Gateway Integration** - Automatic routing configuration with Kubernetes Gateway API
+- **Multi-namespace Support** - Deploy services to any namespace on the cluster
 
 ## Prerequisites
 
@@ -53,6 +58,37 @@ spec:
 2. Writes the YAML to a temporary file
 3. Applies it to the cluster using `kubectl apply -f <yaml_file>`
 4. Returns deployment status with success/failure message
+
+### HuggingFace Authentication
+
+For gated models that require HuggingFace authentication:
+
+1. **Enable HF Auth** - Check the "Require HuggingFace Authentication" option when deploying
+2. **Provide Credentials** - Select or create a HuggingFace credentials preset containing your HF token
+3. **Secret Creation** - The plugin automatically:
+   - Creates a Kubernetes secret named `huggingface-creds-{service_name}` in the deployment namespace
+   - Stores the HF token securely in the secret
+   - Configures the AIMService to use the secret via environment variable:
+
+```yaml
+spec:
+  model:
+    image: <image_uri>
+  env:
+    - name: HF_TOKEN
+      valueFrom:
+        secretKeyRef:
+          name: huggingface-creds-{service_name}
+          key: token
+```
+
+4. **Secret Management** - If a secret already exists, it will be updated with the new token
+
+**To obtain a HuggingFace token:**
+1. Create an account at https://huggingface.co
+2. Navigate to Settings > Access Tokens
+3. Create a new token with read permissions
+4. Add the token to Dataiku's HuggingFace Credentials parameter set
 
 ### Service Inspection
 

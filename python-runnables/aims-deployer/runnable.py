@@ -4,7 +4,7 @@ import json
 from dataiku.runnables import Runnable
 
 import dku_amd_aims.aims_macro.aims_services as aims_services
-from dku_amd_aims.aims_macro.utils import configure_kubeconfig, get_gateway_namespace, write_aims_yaml_tmpfile, run
+from dku_amd_aims.aims_macro.utils import configure_kubeconfig, get_gateway_namespace, write_aims_yaml_tmpfile, run, create_or_update_hf_secret
 from dku_amd_aims.aims_macro.exceptions import ActionNotDefinedError
 
 LOGGER = logging.getLogger(__name__)
@@ -80,12 +80,33 @@ class MyRunnable(Runnable):
                 except Exception as e:
                     LOGGER.warning(f"Could not fetch gateway namespace: {str(e)}")
 
+            # Handle HuggingFace authentication if enabled
+            hf_secret_name = None
+            use_hf_auth = self.config.get("use_hf_auth", False)
+            if use_hf_auth:
+                LOGGER.info("HuggingFace authentication is enabled")
+                hf_credentials = self.config.get("hf_credentials", {})
+                hf_token = hf_credentials.get("hf_token", "")
+
+                if not hf_token:
+                    return "<h2 style='color:red;'>Error</h2><p>HuggingFace authentication is enabled but no token provided</p>"
+
+                # Create secret name based on service name
+                hf_secret_name = f"huggingface-creds-{service_name}"
+
+                try:
+                    create_or_update_hf_secret(namespace, hf_secret_name, hf_token)
+                    LOGGER.info(f"HuggingFace secret '{hf_secret_name}' created/updated successfully")
+                except Exception as e:
+                    return f"<h2 style='color:red;'>Error</h2><p>Failed to create HuggingFace secret: {str(e)}</p>"
+
             # Generate service YAML
             service_yaml = aims_services.generate_service_yaml(
                 service_name=service_name,
                 image=image,
                 namespace=namespace,
-                gateway_namespace=gateway_namespace
+                gateway_namespace=gateway_namespace,
+                hf_secret_name=hf_secret_name
             )
 
             LOGGER.info(f"Generated service YAML for {service_name}")
@@ -124,6 +145,12 @@ class MyRunnable(Runnable):
             else:
                 gateway_info = "<p style='color:orange;'><strong>Warning:</strong> No 'https' gateway found in cluster. Routing will not be enabled.</p>"
 
+            # Build HuggingFace auth info
+            hf_auth_info = ""
+            if use_hf_auth and hf_secret_name:
+                hf_auth_info = f"""<p><strong>HuggingFace Authentication:</strong> Enabled</p>
+<p><strong>Secret Name:</strong> {hf_secret_name}</p>"""
+
             # Build image source info
             image_source_label = "Custom Image" if image_source == "custom_image" else "Cluster Available Model"
 
@@ -142,6 +169,7 @@ class MyRunnable(Runnable):
 <p><strong>Image:</strong> {image}</p>
 <p><strong>Namespace:</strong> {namespace}</p>
 {gateway_info}
+{hf_auth_info}
 {deployment_status}
 <h3>Generated service.yaml:</h3>
 <pre>{service_yaml}</pre>"""

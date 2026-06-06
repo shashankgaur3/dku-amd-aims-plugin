@@ -15,7 +15,7 @@ metadata:
 spec:
   model:
     image: {image}
-  {routing_yaml}
+  {env_yaml}{routing_yaml}
 """
 
 ROUTING_YAML_TEMPLATE = """routing:
@@ -24,8 +24,16 @@ ROUTING_YAML_TEMPLATE = """routing:
       name: https
       namespace: {gateway_namespace}"""
 
+HF_ENV_YAML_TEMPLATE = """env:
+    - name: HF_TOKEN
+      valueFrom:
+        secretKeyRef:
+          name: {secret_name}
+          key: token
+  """
 
-def generate_service_yaml(service_name, image, namespace, gateway_namespace=None):
+
+def generate_service_yaml(service_name, image, namespace, gateway_namespace=None, hf_secret_name=None):
     """
     Generate AIMService YAML for deploying a model.
 
@@ -33,9 +41,16 @@ def generate_service_yaml(service_name, image, namespace, gateway_namespace=None
     :param image: Container image URI
     :param namespace: Kubernetes namespace
     :param gateway_namespace: Gateway namespace for routing (optional)
+    :param hf_secret_name: HuggingFace secret name for authentication (optional)
     :return: YAML content as string
     """
     LOGGER.info(f"Generating AIMS service YAML for {service_name}")
+
+    # Generate HuggingFace env configuration if secret name is provided
+    env_yaml = ""
+    if hf_secret_name:
+        env_yaml = HF_ENV_YAML_TEMPLATE.format(secret_name=hf_secret_name)
+        LOGGER.debug(f"Adding HuggingFace authentication with secret: {hf_secret_name}")
 
     # Generate routing configuration if gateway namespace is available
     routing_yaml = ""
@@ -48,6 +63,7 @@ def generate_service_yaml(service_name, image, namespace, gateway_namespace=None
         service_name=service_name,
         namespace=namespace,
         image=image,
+        env_yaml=env_yaml,
         routing_yaml=routing_yaml
     )
 
