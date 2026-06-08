@@ -132,6 +132,8 @@ dku-amd-aims-plugin/
 │       └── runnable.py                      # Main runnable implementation (add/inspect/remove)
 ├── resource/
 │   └── aims_deploy_model_choices.py         # Dynamic parameter choices for model selection
+├── parameter-sets/
+│   └── huggingface-credentials.json         # HuggingFace token parameter set
 └── code-env/
     └── python/
         ├── desc.json                        # Python environment configuration
@@ -150,9 +152,10 @@ The plugin follows a modular architecture with clear separation of concerns:
   - `configure_kubeconfig()` - Sets KUBECONFIG environment variable for cluster access
   - `get_gateway_namespace()` - Discovers the gateway namespace in the cluster
   - `write_aims_yaml_tmpfile()` - Creates temporary YAML files for deployment
+  - `create_or_update_hf_secret()` - Manages HuggingFace authentication secrets
 
 - **aims_services.py** - Service management functions:
-  - `generate_service_yaml()` - Generates AIMService YAML with routing configuration
+  - `generate_service_yaml()` - Generates AIMService YAML with routing and HF auth configuration
   - `get_service_endpoint()` - Constructs service endpoint URLs from gateway and route info
 
 - **runnable.py** - Main orchestration with three action handlers:
@@ -167,16 +170,40 @@ The plugin follows a modular architecture with clear separation of concerns:
 
 ## Usage
 
-1. **Configure Cluster** - Add your Kubernetes cluster in Dataiku with valid kubeconfig
-2. **Select Action** - Choose Deploy, Inspect, or Remove from the macro dropdown
-3. **Deploy Service**:
-   - Select cluster and namespace
-   - Choose image source (available models or custom path)
-   - Provide service name
-   - Click Deploy
-4. **Inspect Services**:
-   - Select cluster and namespace
-   - View running services with endpoints
-5. **Remove Service**:
-   - Select cluster and namespace
-   - Enter service name to delete
+### 1. Configure HuggingFace Credentials (Optional)
+
+If you plan to deploy gated models:
+- Go to Administration > Settings > Parameter Sets
+- Create a new "HuggingFace Credentials" preset
+- Enter your HuggingFace token
+- Save the preset
+
+### 2. Deploy a Service
+
+1. Select the **AIMS Services: Deploy** action
+2. Choose your cluster
+3. Select image source:
+   - **Available Models**: Select from cluster's ready models
+   - **Custom Image**: Provide a custom image path
+4. Enter a unique service name
+5. Specify the Kubernetes namespace (default: `aims-services`)
+6. **(Optional)** Enable HuggingFace authentication if deploying a gated model:
+   - Check "Require HuggingFace Authentication"
+   - Select your HuggingFace credentials preset
+7. Click **Run Macro**
+
+### 3. Inspect Services
+
+1. Select the **AIMS Services: Inspect** action
+2. Choose your cluster
+3. Specify the namespace to inspect
+4. Click **Run Macro**
+5. View table with service details including endpoints
+
+### 4. Remove a Service
+
+1. Select the **AIMS Services: Remove** action
+2. Choose your cluster
+3. Specify the namespace
+4. Enter the service name to delete
+5. Click **Run Macro**
