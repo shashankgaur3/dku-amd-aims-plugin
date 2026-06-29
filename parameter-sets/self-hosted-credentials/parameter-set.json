@@ -1,0 +1,34 @@
+{
+    "meta": {
+        "label": "Self-Hosted Credentials",
+        "description": "Credentials for accessing self-hosted registries"
+    },
+    "defaultDefinableInline": true,
+    "defaultDefinableAtProjectLevel": true,
+    "pluginParams": [],
+
+    "params": [
+        {
+            "name": "registry_url",
+            "label": "Registry URL",
+            "type": "STRING",
+            "mandatory": true,
+            "defaultValue": "rocr.io",
+            "description": "Container registry URL for AIMS images"
+        },
+        {
+            "name": "registry_username",
+            "label": "Username",
+            "type": "STRING",
+            "mandatory": true,
+            "description": "Registry authentication username"
+        },
+        {
+            "name": "registry_password",
+            "label": "Password",
+            "type": "PASSWORD",
+            "mandatory": true,
+            "description": "Registry authentication password"
+        }
+    ]
+}

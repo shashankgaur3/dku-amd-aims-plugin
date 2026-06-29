@@ -3,9 +3,52 @@
 import logging
 import json
 
-from dku_amd_aims.aims_macro.utils import configure_kubeconfig, run
+from dku_amd_aims.aims_macro.utils import configure_kubeconfig, run, is_dummy_run_enabled
 
 LOGGER = logging.getLogger(__name__)
+
+
+def get_dummy_models():
+    """
+    Return a dummy list of models for simulation purposes.
+    Based on AMD AIMS catalog models.
+
+    :return: List of dummy model choices
+    """
+    return [
+        {
+            'value': 'amdenterprise/aim-qwen-qwen3-32b',
+            'label': 'Qwen3 32B - amdenterprise/aim-qwen-qwen3-32b'
+        },
+        {
+            'value': 'amdenterprise/aim-meta-llama-3.1-405b-instruct',
+            'label': 'Llama 3.1 405B Instruct - amdenterprise/aim-meta-llama-3.1-405b-instruct'
+        },
+        {
+            'value': 'amdenterprise/aim-meta-llama-3.1-8b-instruct',
+            'label': 'Llama 3.1 8B Instruct - amdenterprise/aim-meta-llama-3.1-8b-instruct'
+        },
+        {
+            'value': 'amdenterprise/aim-coherelabs-command-a-reasoning-08-2025',
+            'label': 'Cohere Command A Reasoning 111B - amdenterprise/aim-coherelabs-command-a-reasoning-08-2025'
+        },
+        {
+            'value': 'amdenterprise/aim-google-gemma-3-27b-it',
+            'label': 'Gemma 3 27B IT - amdenterprise/aim-google-gemma-3-27b-it'
+        },
+        {
+            'value': 'amdenterprise/aim-mistral-mixtral-8x7b-instruct',
+            'label': 'Mistral Mixtral 8x7B Instruct - amdenterprise/aim-mistral-mixtral-8x7b-instruct'
+        },
+        {
+            'value': 'amdenterprise/aim-mistral-mistral-7b-instruct',
+            'label': 'Mistral 7B Instruct - amdenterprise/aim-mistral-mistral-7b-instruct'
+        },
+        {
+            'value': 'amdenterprise/aim-openai-gpt-oss-120b',
+            'label': 'OpenAI GPT OSS 120B - amdenterprise/aim-openai-gpt-oss-120b'
+        }
+    ]
 
 
 def fetch_models_from_cluster(cluster_id):
@@ -83,7 +126,7 @@ def do(payload, config, plugin_config, inputs):
     Called by Dataiku's parameter loading mechanism.
 
     :param payload: Payload containing parameter metadata
-    :param config: Current configuration values
+    :param config: Current configuration values (includes PRESET parameter values)
     :param plugin_config: Plugin configuration
     :param inputs: Plugin inputs
     :return: Dictionary with choices list
@@ -91,6 +134,16 @@ def do(payload, config, plugin_config, inputs):
     parameter_name = payload.get("parameterName")
     LOGGER.info(f"Getting choices for parameter: {parameter_name}")
 
+    # Check if dummy run mode is enabled
+    if is_dummy_run_enabled(config):
+        LOGGER.info("Dummy run mode enabled - returning dummy model list")
+        if parameter_name == "aims_model_name":
+            return {"choices": get_dummy_models()}
+        else:
+            LOGGER.warning(f"Unhandled parameter name: {parameter_name}")
+            return {"choices": []}
+
+    # Normal mode - fetch from cluster
     # Extract cluster_id from config
     cluster_id = config.get("cluster_id")
 

@@ -4,7 +4,7 @@ import json
 from dataiku.runnables import Runnable
 
 import dku_amd_aims.aims_macro.aims_services as aims_services
-from dku_amd_aims.aims_macro.utils import configure_kubeconfig, get_gateway_namespace, write_aims_yaml_tmpfile, run
+from dku_amd_aims.aims_macro.utils import configure_kubeconfig, get_gateway_namespace, write_aims_yaml_tmpfile, run, is_dummy_run_enabled
 from dku_amd_aims.aims_macro.exceptions import ActionNotDefinedError
 
 LOGGER = logging.getLogger(__name__)
@@ -65,6 +65,31 @@ class MyRunnable(Runnable):
                 if not image:
                     return "<h2 style='color:red;'>Error</h2><p>Please select an image from available models</p>"
                 LOGGER.info(f"Using selected image: {image}")
+
+            # Check if dummy run mode is enabled
+            if is_dummy_run_enabled(self.config):
+                LOGGER.info("Dummy run mode enabled - simulating service deployment")
+                gateway_namespace = "kgateway-system"
+
+                # Generate service YAML for display
+                service_yaml = aims_services.generate_service_yaml(
+                    service_name=service_name,
+                    image=image,
+                    namespace=namespace,
+                    gateway_namespace=gateway_namespace
+                )
+
+                # Simulate successful deployment
+                return f"""<h2>AIMS Service Deployment</h2>
+<p><strong>Service Name:</strong> {service_name}</p>
+<p><strong>Image Source:</strong> {'Custom Image' if image_source == 'custom_image' else 'Cluster Available Model'}</p>
+<p><strong>Image:</strong> {image}</p>
+<p><strong>Namespace:</strong> {namespace}</p>
+<p><strong>Gateway Namespace:</strong> {gateway_namespace}</p>
+<p style='color:green;'><strong>✓ Deployment Status:</strong> Successfully deployed!</p>
+<p><strong>kubectl output:</strong> <code>aimservice.aim.eai.amd.com/{service_name} created</code></p>
+<h3>Generated service.yaml:</h3>
+<pre>{service_yaml}</pre>"""
 
             # Configure kubeconfig and get gateway namespace from cluster
             gateway_namespace = None
@@ -155,6 +180,51 @@ class MyRunnable(Runnable):
         try:
             namespace = self.config.get("aims_services_namespace", "aims-services")
             cluster_id = self.config.get("cluster_id", "")
+
+            # Check if dummy run mode is enabled
+            if is_dummy_run_enabled(self.config):
+                LOGGER.info("Dummy run mode enabled - returning dummy service inspection")
+
+                # Create a dummy service entry for Qwen3 32B
+                dummy_endpoint = "https://aim.192.168.1.100.nip.io/qwen3-32b-service/v1"
+                dummy_service = {
+                    'name': 'qwen3-32b-service',
+                    'namespace': namespace,
+                    'model': 'amdenterprise/aim-qwen-qwen3-32b',
+                    'status': 'Running',
+                    'endpoint': dummy_endpoint
+                }
+
+                # Format endpoint as clickable link
+                endpoint_display = f"<a href='{dummy_endpoint}' target='_blank'>{dummy_endpoint}</a>"
+
+                table_rows = f"""
+                <tr>
+                    <td>{dummy_service['name']}</td>
+                    <td>{dummy_service['namespace']}</td>
+                    <td style='color:green;'><strong>{dummy_service['status']}</strong></td>
+                    <td><code style='font-size: 0.9em;'>{dummy_service['model']}</code></td>
+                    <td>{endpoint_display}</td>
+                </tr>"""
+
+                return f"""<h2>AIMS Services</h2>
+<p><strong>Cluster:</strong> {cluster_id if cluster_id else 'demo-cluster'}</p>
+<p><strong>Namespace:</strong> {namespace}</p>
+<p><strong>Total Services:</strong> 1</p>
+<table border='1' cellpadding='10' cellspacing='0' style='border-collapse: collapse; width: 100%;'>
+    <thead style='background-color: #f0f0f0;'>
+        <tr>
+            <th>Service Name</th>
+            <th>Namespace</th>
+            <th>Status</th>
+            <th>Image</th>
+            <th>Endpoint</th>
+        </tr>
+    </thead>
+    <tbody>
+        {table_rows}
+    </tbody>
+</table>"""
 
             # Configure kubeconfig
             if cluster_id:
@@ -272,6 +342,17 @@ class MyRunnable(Runnable):
             # Validate inputs
             if not service_name:
                 return f"<h2 style='color:red;'>Error</h2><p>Please provide a service name to remove</p>"
+
+            # Check if dummy run mode is enabled
+            if is_dummy_run_enabled(self.config):
+                LOGGER.info("Dummy run mode enabled - simulating service removal")
+
+                return f"""<h2>AIMS Service Removal</h2>
+<p style='color:green;'><strong>✓ Success:</strong> Service removed successfully!</p>
+<p><strong>Cluster:</strong> {cluster_id if cluster_id else 'demo-cluster'}</p>
+<p><strong>Namespace:</strong> {namespace}</p>
+<p><strong>Service Name:</strong> {service_name}</p>
+<p><strong>kubectl output:</strong> <code>aimservice.aim.eai.amd.com "{service_name}" deleted</code></p>"""
 
             # Configure kubeconfig
             if cluster_id:

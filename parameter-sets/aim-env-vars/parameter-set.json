@@ -1,0 +1,27 @@
+{
+    "meta": {
+        "label": "AIMS Configuration",
+        "description": "Configuration settings for AIMS plugin including dummy run mode"
+    },
+    "defaultDefinableInline": true,
+    "defaultDefinableAtProjectLevel": true,
+    "pluginParams": [],
+
+    "params": [
+        {
+            "name": "dummy_run",
+            "label": "Dummy Run Mode",
+            "type": "BOOLEAN",
+            "mandatory": false,
+            "defaultValue": false,
+            "description": "Enable dummy simulation mode for demo purposes (no real cluster access required)"
+        },
+        {
+            "name": "env_vars",
+            "label": "Environment Variables",
+            "type": "KEY_VALUE_LIST",
+            "mandatory": false,
+            "description": "Additional environment variables for AIMS services"
+        }
+    ]
+}

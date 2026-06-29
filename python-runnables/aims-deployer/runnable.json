@@ -16,6 +16,13 @@
 
     "params": [
         {
+            "type": "PRESET",
+            "name": "aims_configuration",
+            "label": "AIMS Configuration",
+            "parameterSetId": "aim-env-vars",
+            "mandatory": false
+        },
+        {
             "name": "cluster_id",
             "label": "Cluster",
             "type": "CLUSTER",

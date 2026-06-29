@@ -107,3 +107,23 @@ def write_aims_yaml_tmpfile(aims_service_yaml):
 
     LOGGER.debug(f"Wrote AIMS YAML to {aims_yaml_path}")
     return aims_yaml_path
+
+
+def is_dummy_run_enabled(config):
+    """
+    Check if dummy run mode is enabled in the parameter set.
+
+    :param config: Configuration dictionary containing parameter set values
+    :return: True if dummy run is enabled, False otherwise
+    """
+    try:
+        # Access the parameter set configuration from config
+        # The PRESET parameter named "aims_configuration" contains the aim-env-vars values
+        dummy_run = config.get('aims_configuration', {}).get('dummy_run', False)
+
+        LOGGER.info(f"Dummy run mode: {dummy_run}")
+        return dummy_run
+    except Exception as e:
+        LOGGER.warning(f"Could not check dummy_run flag: {str(e)}")
+        # If we can't determine, default to False (real mode)
+        return False
